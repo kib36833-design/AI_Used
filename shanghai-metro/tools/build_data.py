@@ -329,7 +329,7 @@ def main():
     idx = {n: i for i, n in enumerate(names)}
     stations = []
     for n in names:
-        t = cc.convert(n).replace("(6號線)", "（6號線）")
+        t = cc.convert(n).replace("(6號線)", "（6號線）").replace("彙", "匯").replace("峯", "峰")
         stations.append({
             "s": n, "t": t, "x": round(S[n][0], 4), "y": round(S[n][1], 4),
             "a": [cc.convert(a) for a in ALIASES.get(n, [])] + ALIASES.get(n, []),

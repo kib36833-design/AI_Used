@@ -694,12 +694,23 @@ function initScene(){
   function fitPoints(pts,polar,azim){
     const box=new THREE.Box3().setFromPoints(pts), sph=box.getBoundingSphere(new THREE.Sphere());
     const vfov=camera.fov*Math.PI/180, hfov=2*Math.atan(Math.tan(vfov/2)*camera.aspect);
-    const d=Math.max(sph.radius,3)/Math.sin(Math.min(vfov,hfov)/2)*0.92;
-    flyTo(sph.center,Math.min(240,Math.max(8,d)),polar,azim);
+    let d=Math.min(240,Math.max(8,Math.max(sph.radius,3)/Math.sin(Math.min(vfov,hfov)/2)*0.92));
+    // 透視下靠近鏡頭的車站可能超出畫面，逐步拉遠到全部看得到
+    const now=new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
+    const phi=polar??now.phi, theta=azim??now.theta, probe=camera.clone(), q=new THREE.Vector3();
+    for(;d<240;d*=1.06){
+      probe.position.setFromSphericalCoords(d,phi,theta).add(sph.center);
+      probe.lookAt(sph.center); probe.updateMatrixWorld();
+      // 右上角是按鈕區，車站也要避開
+      const hx=1-240/stage.clientWidth, hy=1-360/stage.clientHeight;
+      if(pts.every(p=>{ q.copy(p).project(probe); return q.z<1&&Math.abs(q.x)<0.84&&Math.abs(q.y)<0.84&&!(q.x>hx&&q.y>hy); })) break;
+    }
+    flyTo(sph.center,Math.min(240,d),phi,theta);
   }
   function fitRoute(){
     if(!route) return;
     const pts=[]; route.legs.forEach(l=>l.stations.forEach(i=>pts.push(pos(i,l.line.id))));
+    [route.from,route.to].forEach(i=>pts.push(new THREE.Vector3(X(ST[i].x),topH(i),Z(ST[i].y))));
     fitPoints(pts,0.85);
   }
   function fitAll(){ fitPoints(ST.map(s=>new THREE.Vector3(X(s.x),0,Z(s.y))),0.9,-0.35); }
@@ -743,7 +754,7 @@ function initScene(){
       const L=lbl[c.i];
       if(L.cls!==c.cls){ L.el.className="lbl"+(c.cls?" "+c.cls:""); L.cls=c.cls; L.w=0; }
       if(!L.w){ L.el.hidden=false; L.w=L.el.offsetWidth; L.h=L.el.offsetHeight; }
-      const x=c.x+8, y=c.y-L.h-6;
+      const x=c.x+8+L.w>W-4?c.x-8-L.w:c.x+8, y=c.y-L.h-6; // 靠右緣時改放站點左側
       const r={x0:x-2,y0:y-2,x1:x+L.w+2,y1:y+L.h+2};
       if(c.pr<1000 && placed.some(p=>r.x0<p.x1&&r.x1>p.x0&&r.y0<p.y1&&r.y1>p.y0)) continue;
       placed.push(r); show.add(c.i);
@@ -829,7 +840,7 @@ function initScene(){
   const reduce=matchMedia("(prefers-reduced-motion: reduce)");
   let last=performance.now(), trainT=0;
   function loop(now){
-    const dt=Math.min(0.05,(now-last)/1000); last=now;
+    const dt=Math.max(0,Math.min(0.05,(now-last)/1000)); last=now; // 第一幀的時間可能早於 last
     stepAnim(now); controls.update();
     if(train&&trainCurve&&!reduce.matches){
       trainT=(trainT+dt*Math.max(4,trainLen/9)/trainLen)%1;
